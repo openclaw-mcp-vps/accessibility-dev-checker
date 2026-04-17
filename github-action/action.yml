@@ -1,0 +1,26 @@
+name: "Accessibility Dev Checker"
+description: "Analyze rendered HTML for screen reader and keyboard accessibility issues"
+author: "Accessibility Dev Checker"
+inputs:
+  html-path:
+    description: "Path to the HTML snapshot to analyze"
+    required: true
+  server-url:
+    description: "Analyzer API base URL"
+    required: false
+    default: "http://localhost:3000"
+runs:
+  using: "composite"
+  steps:
+    - name: Analyze accessibility snapshot
+      shell: bash
+      run: |
+        set -euo pipefail
+        PAYLOAD=$(jq -Rs '{html: .}' "${{ inputs.html-path }}")
+        RESPONSE=$(curl -sS -X POST "${{ inputs.server-url }}/api/analyze" -H "content-type: application/json" -d "$PAYLOAD")
+        echo "$RESPONSE"
+        VIOLATION_COUNT=$(echo "$RESPONSE" | jq '.violations | length')
+        if [ "$VIOLATION_COUNT" -gt 0 ]; then
+          echo "Found $VIOLATION_COUNT accessibility violations"
+          exit 1
+        fi
