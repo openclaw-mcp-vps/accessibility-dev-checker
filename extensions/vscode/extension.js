@@ -1,54 +1,140 @@
+/* eslint-disable no-undef */
 const vscode = require("vscode");
 const WebSocket = require("ws");
 
-function activate(context) {
-  const diagnostics = vscode.languages.createDiagnosticCollection("accessibility-dev-checker");
+let diagnostics;
+let output;
+let ws;
 
-  const command = vscode.commands.registerCommand("accessibility-dev-checker.run", async () => {
-    const editor = vscode.window.activeTextEditor;
-    if (!editor) {
-      vscode.window.showErrorMessage("Open an HTML or JSX file to run accessibility analysis.");
+function getSettings() {
+  const config = vscode.workspace.getConfiguration("accessibilityDevChecker");
+  return {
+    apiBaseUrl: config.get("apiBaseUrl", "http://localhost:3000").replace(/\/$/, ""),
+    liveAnalyzeOnSave: config.get("liveAnalyzeOnSave", true)
+  };
+}
+
+function scoreToSeverity(score) {
+  if (score <= 30) return vscode.DiagnosticSeverity.Error;
+  if (score <= 60) return vscode.DiagnosticSeverity.Warning;
+  return vscode.DiagnosticSeverity.Information;
+}
+
+async function analyzeDocument(document) {
+  if (!document) return;
+
+  const text = document.getText();
+  if (!text.trim()) return;
+
+  const { apiBaseUrl } = getSettings();
+
+  try {
+    const response = await fetch(`${apiBaseUrl}/api/analyze`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        html: text,
+        sourceUrl: document.uri.toString()
+      })
+    });
+
+    if (response.status === 402) {
+      vscode.window.showWarningMessage(
+        "Accessibility Dev Checker: access required. Complete checkout in the web app before analyzing from VS Code."
+      );
       return;
     }
 
-    const source = editor.document.getText();
-    try {
-      await fetch("http://localhost:3000/api/websocket");
-    } catch {
-      // Continue; websocket may still be active.
+    if (!response.ok) {
+      throw new Error(`API returned ${response.status}`);
     }
 
-    const socket = new WebSocket("ws://localhost:3000/api/websocket");
+    const result = await response.json();
+    const summary = result.summary;
 
-    socket.on("open", () => {
-      socket.send(JSON.stringify({ type: "analyze", html: source }));
-    });
+    const firstLineRange = new vscode.Range(0, 0, 0, Math.max(0, document.lineAt(0).text.length));
+    const diag = new vscode.Diagnostic(
+      firstLineRange,
+      `Accessibility score ${summary.score}/100 (${summary.totalIssues} issue${summary.totalIssues === 1 ? "" : "s"})`,
+      scoreToSeverity(summary.score)
+    );
 
-    socket.on("message", (raw) => {
-      const payload = JSON.parse(raw.toString());
+    diagnostics.set(document.uri, [diag]);
 
-      if (payload.type === "report") {
-        const report = payload.report;
-        const firstLine = new vscode.Range(0, 0, 0, 1);
-        const found = (report.issues || []).map(
-          (issue) => new vscode.Diagnostic(firstLine, issue, vscode.DiagnosticSeverity.Warning)
-        );
-        diagnostics.set(editor.document.uri, found);
-        vscode.window.showInformationMessage(report.message);
-      }
-
-      socket.close();
-    });
-
-    socket.on("error", () => {
-      vscode.window.showErrorMessage("Could not reach Accessibility Dev Checker WebSocket endpoint.");
-    });
-  });
-
-  context.subscriptions.push(command, diagnostics);
+    output.appendLine(
+      `[Accessibility Dev Checker] ${document.fileName}: score ${summary.score}, critical ${summary.critical}, serious ${summary.serious}, moderate ${summary.moderate}, minor ${summary.minor}`
+    );
+  } catch (error) {
+    output.appendLine(`[Accessibility Dev Checker] analysis failed: ${error.message}`);
+  }
 }
 
-function deactivate() {}
+function connectWebSocket() {
+  const { apiBaseUrl } = getSettings();
+  const wsUrl = apiBaseUrl.replace(/^http/, "ws") + "/api/websocket";
+
+  try {
+    ws = new WebSocket(wsUrl);
+
+    ws.on("open", () => {
+      output.appendLine(`[Accessibility Dev Checker] websocket connected: ${wsUrl}`);
+    });
+
+    ws.on("message", (raw) => {
+      output.appendLine(`[Accessibility Dev Checker] websocket: ${raw.toString()}`);
+    });
+
+    ws.on("error", () => {
+      output.appendLine("[Accessibility Dev Checker] websocket unavailable, continuing with HTTP analysis.");
+    });
+  } catch {
+    output.appendLine("[Accessibility Dev Checker] websocket initialization failed.");
+  }
+}
+
+function activate(context) {
+  diagnostics = vscode.languages.createDiagnosticCollection("accessibility-dev-checker");
+  output = vscode.window.createOutputChannel("Accessibility Dev Checker");
+
+  connectWebSocket();
+
+  const command = vscode.commands.registerCommand("accessibilityDevChecker.analyzeCurrentFile", async () => {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) {
+      vscode.window.showInformationMessage("Open an HTML/JSX/TSX file to run accessibility analysis.");
+      return;
+    }
+
+    await analyzeDocument(editor.document);
+    vscode.window.showInformationMessage("Accessibility Dev Checker analysis complete.");
+  });
+
+  const onSave = vscode.workspace.onDidSaveTextDocument(async (document) => {
+    const supported = ["html", "javascriptreact", "typescriptreact"];
+    if (!supported.includes(document.languageId)) return;
+    if (!getSettings().liveAnalyzeOnSave) return;
+
+    await analyzeDocument(document);
+  });
+
+  context.subscriptions.push(command, diagnostics, output, onSave);
+}
+
+function deactivate() {
+  if (ws) {
+    ws.close();
+  }
+
+  if (diagnostics) {
+    diagnostics.dispose();
+  }
+
+  if (output) {
+    output.dispose();
+  }
+}
 
 module.exports = {
   activate,

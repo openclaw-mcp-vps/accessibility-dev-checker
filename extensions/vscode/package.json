@@ -1,0 +1,45 @@
+{
+  "name": "accessibility-dev-checker",
+  "displayName": "Accessibility Dev Checker",
+  "description": "Real-time accessibility testing with screen reader simulation.",
+  "version": "0.1.0",
+  "publisher": "accessibility-dev-checker",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Other", "Linters"],
+  "activationEvents": [
+    "onCommand:accessibilityDevChecker.analyzeCurrentFile",
+    "onLanguage:html",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescriptreact"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "accessibilityDevChecker.analyzeCurrentFile",
+        "title": "Accessibility Dev Checker: Analyze Current File"
+      }
+    ],
+    "configuration": {
+      "type": "object",
+      "title": "Accessibility Dev Checker",
+      "properties": {
+        "accessibilityDevChecker.apiBaseUrl": {
+          "type": "string",
+          "default": "http://localhost:3000",
+          "description": "Base URL for the accessibility-dev-checker API"
+        },
+        "accessibilityDevChecker.liveAnalyzeOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run analysis automatically when supported files are saved"
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}

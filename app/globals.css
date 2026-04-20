@@ -1,30 +1,31 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0d1117;
-  --foreground: #e6edf3;
-  --muted: #161b22;
-  --muted-foreground: #9da7b3;
-  --card: #111827;
-  --card-foreground: #e6edf3;
-  --border: #2b3542;
-  --primary: #2f81f7;
-  --primary-foreground: #f0f6fc;
-  --accent: #1f6feb;
-  --destructive: #f85149;
+  color-scheme: dark;
 }
 
 * {
-  border-color: var(--border);
+  border-color: #1f2937;
 }
 
 html,
 body {
-  background: radial-gradient(circle at top, #121c2b 0%, #0d1117 35%, #0d1117 100%);
-  color: var(--foreground);
   min-height: 100%;
 }
 
 body {
-  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  background:
+    radial-gradient(circle at 15% 15%, rgba(29, 78, 216, 0.2), transparent 38%),
+    radial-gradient(circle at 85% 0%, rgba(8, 145, 178, 0.22), transparent 32%),
+    radial-gradient(circle at 50% 85%, rgba(30, 58, 138, 0.2), transparent 40%),
+    #0d1117;
+  color: #dbeafe;
+}
+
+a {
+  color: inherit;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 }

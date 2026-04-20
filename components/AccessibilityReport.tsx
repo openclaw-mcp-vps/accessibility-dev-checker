@@ -1,69 +1,97 @@
-"use client";
+import { AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
+import { AccessibilityAnalysisResult, AccessibilityIssue } from "@/lib/types";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { AnalysisResponse } from "@/lib/accessibility-engine";
+interface AccessibilityReportProps {
+  result: AccessibilityAnalysisResult;
+}
 
-export function AccessibilityReport({ report }: { report: AnalysisResponse | null }) {
-  if (!report) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Accessibility report</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-[#9da7b3]">Run an analysis to see issues, fixes, and announced output.</p>
-        </CardContent>
-      </Card>
-    );
+const severityVariant = (severity: AccessibilityIssue["severity"]) => {
+  switch (severity) {
+    case "critical":
+    case "serious":
+      return "destructive" as const;
+    case "moderate":
+      return "muted" as const;
+    default:
+      return "success" as const;
   }
+};
+
+export const AccessibilityReport = ({ result }: AccessibilityReportProps) => {
+  const { summary } = result;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Accessibility report</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-md bg-[#0d1117] p-3">
-            <p className="text-xs text-[#9da7b3]">Violations</p>
-            <p className="text-2xl font-semibold text-[#f85149]">{report.violations.length}</p>
-          </div>
-          <div className="rounded-md bg-[#0d1117] p-3">
-            <p className="text-xs text-[#9da7b3]">Keyboard blockers</p>
-            <p className="text-2xl font-semibold text-[#f5a524]">{report.keyboardIssues.length}</p>
-          </div>
-          <div className="rounded-md bg-[#0d1117] p-3">
-            <p className="text-xs text-[#9da7b3]">ARIA warnings</p>
-            <p className="text-2xl font-semibold text-[#79c0ff]">{report.ariaWarnings.length}</p>
-          </div>
-        </div>
+    <section className="space-y-4" aria-live="polite">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader>
+            <CardDescription>Accessibility score</CardDescription>
+            <CardTitle className="text-3xl text-cyan-300">{summary.score}/100</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardDescription>Total issues</CardDescription>
+            <CardTitle className="text-3xl">{summary.totalIssues}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardDescription>Critical + serious</CardDescription>
+            <CardTitle className="flex items-center gap-2 text-3xl text-red-300">
+              <ShieldAlert className="h-6 w-6" />
+              {summary.critical + summary.serious}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardDescription>Minor improvements</CardDescription>
+            <CardTitle className="flex items-center gap-2 text-3xl text-emerald-300">
+              <CheckCircle2 className="h-6 w-6" />
+              {summary.minor}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+      </div>
 
-        <div>
-          <h3 className="mb-2 text-sm font-semibold">Top issues</h3>
-          <ul className="space-y-2 text-sm">
-            {report.violations.slice(0, 8).map((issue) => (
-              <li key={issue.id} className="rounded-md border border-[#2b3542] bg-[#0d1117] p-3">
-                <p className="font-medium">{issue.help}</p>
-                <p className="text-[#9da7b3]">{issue.description}</p>
-                <p className="mt-1 text-xs text-[#9da7b3]">Impacted nodes: {issue.nodes}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div>
-          <h3 className="mb-2 text-sm font-semibold">Keyboard navigation checks</h3>
-          <ul className="space-y-2 text-sm">
-            {report.keyboardIssues.length === 0 && <li className="text-[#9da7b3]">No keyboard blockers detected.</li>}
-            {report.keyboardIssues.map((issue) => (
-              <li key={issue.selector} className="rounded-md border border-[#2b3542] bg-[#0d1117] p-3">
-                <p className="font-medium">{issue.message}</p>
-                <p className="text-xs text-[#9da7b3]">{issue.selector}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </CardContent>
-    </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Actionable Issues</CardTitle>
+          <CardDescription>
+            Prioritized by severity. Fix critical and serious findings before release.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {result.issues.length === 0 ? (
+            <div className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 p-4 text-emerald-200">
+              No issues found. Your markup passed axe, ARIA, and keyboard path checks.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {result.issues.map((issue) => (
+                <article key={issue.id} className="rounded-lg border border-slate-800 bg-[#0d1626] p-4">
+                  <header className="mb-2 flex flex-wrap items-center gap-2">
+                    <Badge variant={severityVariant(issue.severity)}>{issue.severity.toUpperCase()}</Badge>
+                    <Badge variant="muted">{issue.source}</Badge>
+                    <Badge variant="muted">{issue.rule}</Badge>
+                  </header>
+                  <h4 className="flex items-start gap-2 text-sm font-semibold text-slate-100">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                    {issue.message}
+                  </h4>
+                  <p className="mt-2 text-xs text-slate-400">
+                    Selector: <code>{issue.selector}</code>
+                  </p>
+                  <p className="mt-2 text-sm text-slate-300">{issue.recommendation}</p>
+                </article>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </section>
   );
-}
+};

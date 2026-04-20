@@ -11,24 +11,27 @@ NICHE: accessibility-tools
 PRICE: $$12/mo
 
 ARCHITECTURE SPEC:
-A Next.js web app with IDE extensions that provides real-time accessibility testing through WebSocket connections. The core engine simulates screen reader output and keyboard navigation, integrating with popular IDEs via Language Server Protocol and CI/CD via GitHub Actions.
+A Next.js web app with IDE extensions that provides real-time accessibility testing through WebSocket connections to screen reader simulation engines. The core service analyzes DOM changes and ARIA patterns, returning instant feedback with simulated screen reader announcements and keyboard navigation paths.
 
 PLANNED FILES:
 - pages/api/analyze.js
 - pages/api/websocket.js
-- pages/dashboard.js
-- pages/pricing.js
+- pages/api/auth/[...nextauth].js
+- pages/api/webhooks/lemonsqueezy.js
+- components/Dashboard.js
 - components/AccessibilityReport.js
 - components/ScreenReaderSimulator.js
 - lib/accessibility-engine.js
 - lib/screen-reader-simulator.js
 - lib/aria-validator.js
+- lib/keyboard-nav-checker.js
 - extensions/vscode/extension.js
-- extensions/jetbrains/plugin.java
-- github-action/action.yml
-- lib/lemon-squeezy.js
+- extensions/vscode/package.json
+- pages/index.js
+- pages/dashboard.js
+- pages/pricing.js
 
-DEPENDENCIES: next, tailwindcss, ws, axe-core, puppeteer, speech-synthesis-ssml-parser, aria-query, prisma, @lemonsqueezy/lemonsqueezy.js, stripe, next-auth
+DEPENDENCIES: next, tailwindcss, next-auth, prisma, @prisma/client, ws, axe-core, jsdom, cheerio, lemonsqueezy.js, stripe, react-hot-toast, framer-motion, lucide-react
 
 REQUIREMENTS:
 - Next.js 15 with App Router (app/ directory)
@@ -68,8 +71,3 @@ After creating all files:
 
 Do NOT use placeholder text. Write real, helpful content for the landing page
 and the tool itself. The tool should actually work and provide value.
-
-
-PREVIOUS ATTEMPT FAILED WITH:
-Codex timed out after 600s
-Please fix the above errors and regenerate.

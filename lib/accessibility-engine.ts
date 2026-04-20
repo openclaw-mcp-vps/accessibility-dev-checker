@@ -1,142 +1,109 @@
-import axe from "axe-core";
-import puppeteer from "puppeteer";
-import { validateAriaAttributes, type AriaWarning } from "@/lib/aria-validator";
-import { buildAnnouncement } from "@/lib/screen-reader-simulator";
+import axeCore from "axe-core";
+import { JSDOM } from "jsdom";
+import { validateAria } from "@/lib/aria-validator";
+import { checkKeyboardNavigation } from "@/lib/keyboard-nav-checker";
+import { simulateScreenReaderOutput } from "@/lib/screen-reader-simulator";
+import { AccessibilityAnalysisResult, AccessibilityIssue, IssueSeverity } from "@/lib/types";
 
-export type Violation = {
+interface AxeViolation {
   id: string;
-  help: string;
+  impact?: IssueSeverity;
   description: string;
-  nodes: number;
-};
-
-export type KeyboardIssue = {
-  selector: string;
-  message: string;
-};
-
-export type AnalysisResponse = {
-  violations: Violation[];
-  keyboardIssues: KeyboardIssue[];
-  ariaWarnings: AriaWarning[];
-  announcements: string[];
-  analyzedAt: string;
-};
-
-export async function analyzeAccessibility(html: string): Promise<AnalysisResponse> {
-  const browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-setuid-sandbox"] });
-
-  try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: "domcontentloaded" });
-
-    await page.addScriptTag({ content: axe.source });
-
-    const axeResults = await page.evaluate(async () => {
-      // @ts-expect-error axe is injected into the browser context.
-      return window.axe.run(document, {
-        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] }
-      });
-    });
-
-    const keyboardIssues = await page.evaluate(() => {
-      const focusable = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          "a[href], button, input, select, textarea, [tabindex], [role='button'], [role='link']"
-        )
-      );
-
-      return focusable
-        .filter((el) => !el.hasAttribute("disabled"))
-        .flatMap((el) => {
-          const issues: { selector: string; message: string }[] = [];
-          const tabIndexAttr = el.getAttribute("tabindex");
-          const tabIndex = tabIndexAttr === null ? null : Number(tabIndexAttr);
-
-          if (tabIndex !== null && tabIndex < 0 && !el.hasAttribute("aria-hidden")) {
-            issues.push({ selector: getSelector(el), message: "Interactive element is removed from tab order." });
-          }
-
-          const hasVisibleName = (el.getAttribute("aria-label") || el.textContent || "").trim().length > 0;
-          if (!hasVisibleName) {
-            issues.push({ selector: getSelector(el), message: "Interactive element has no accessible name." });
-          }
-
-          return issues;
-        });
-
-      function getSelector(el: Element): string {
-        if (el.id) return `#${el.id}`;
-        const classes = Array.from(el.classList).slice(0, 2).join(".");
-        return classes ? `${el.tagName.toLowerCase()}.${classes}` : el.tagName.toLowerCase();
-      }
-    });
-
-    const ariaMetadata = await page.evaluate(() => {
-      const candidates = Array.from(document.querySelectorAll<HTMLElement>("[role], [aria-label], [aria-labelledby], [aria-hidden], [aria-live], [aria-expanded], [aria-controls], [aria-current], [aria-pressed], [aria-checked], [aria-selected], [aria-invalid], [aria-description]"));
-
-      return candidates.map((el) => {
-        const ariaAttributes = el
-          .getAttributeNames()
-          .filter((name) => name.startsWith("aria-"))
-          .sort();
-
-        const selector = el.id ? `#${el.id}` : el.tagName.toLowerCase();
-
-        return {
-          selector,
-          role: el.getAttribute("role"),
-          ariaAttributes
-        };
-      });
-    });
-
-    const focusSequence = await page.evaluate(() => {
-      const focusable = Array.from(
-        document.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex], [role='button'], [role='link']")
-      ).filter((el) => {
-        if (el.hasAttribute("disabled") || el.getAttribute("aria-hidden") === "true") return false;
-        const style = window.getComputedStyle(el);
-        return style.display !== "none" && style.visibility !== "hidden";
-      });
-
-      return focusable.map((el) => {
-        const role =
-          el.getAttribute("role") ||
-          (el.tagName.toLowerCase() === "a" ? "link" : el.tagName.toLowerCase() === "button" ? "button" : "control");
-        const label =
-          el.getAttribute("aria-label") ||
-          (el.getAttribute("aria-labelledby")
-            ? document.getElementById(el.getAttribute("aria-labelledby") || "")?.textContent || ""
-            : el.textContent || el.getAttribute("value") || "");
-
-        const state: string[] = [];
-        if (el.getAttribute("aria-expanded")) state.push(`expanded ${el.getAttribute("aria-expanded")}`);
-        if (el.getAttribute("aria-checked")) state.push(`checked ${el.getAttribute("aria-checked")}`);
-        if (el.getAttribute("aria-selected")) state.push(`selected ${el.getAttribute("aria-selected")}`);
-
-        return { label: label.trim(), role, state: state.join(", ") };
-      });
-    });
-
-    const violations: Violation[] = axeResults.violations.map((violation: axe.Result) => ({
-      id: violation.id,
-      help: violation.help,
-      description: violation.description,
-      nodes: violation.nodes.length
-    }));
-
-    const announcements = focusSequence.map((entry) => buildAnnouncement(entry.label, entry.role, entry.state || undefined));
-    const ariaWarnings = validateAriaAttributes(ariaMetadata);
-
-    return {
-      violations,
-      keyboardIssues,
-      ariaWarnings,
-      announcements,
-      analyzedAt: new Date().toISOString()
-    };
-  } finally {
-    await browser.close();
-  }
+  help: string;
+  nodes: Array<{
+    target: string[];
+    failureSummary?: string;
+  }>;
 }
+
+const severityWeight: Record<IssueSeverity, number> = {
+  critical: 25,
+  serious: 12,
+  moderate: 6,
+  minor: 2
+};
+
+const normalizeSeverity = (impact?: string): IssueSeverity => {
+  if (impact === "critical" || impact === "serious" || impact === "moderate" || impact === "minor") {
+    return impact;
+  }
+  return "moderate";
+};
+
+const mapAxeViolations = (violations: AxeViolation[]): AccessibilityIssue[] => {
+  const issues: AccessibilityIssue[] = [];
+
+  violations.forEach((violation, violationIndex) => {
+    violation.nodes.forEach((node, nodeIndex) => {
+      issues.push({
+        id: `axe-${violation.id}-${violationIndex + 1}-${nodeIndex + 1}`,
+        rule: violation.id,
+        severity: normalizeSeverity(violation.impact),
+        selector: node.target.join(" ") || "unknown",
+        message: node.failureSummary || violation.description,
+        recommendation: violation.help,
+        source: "axe"
+      });
+    });
+  });
+
+  return issues;
+};
+
+const summarize = (issues: AccessibilityIssue[]) => {
+  const counts = issues.reduce(
+    (acc, issue) => {
+      acc[issue.severity] += 1;
+      return acc;
+    },
+    { critical: 0, serious: 0, moderate: 0, minor: 0 }
+  );
+
+  const penalty = issues.reduce((sum, issue) => sum + severityWeight[issue.severity], 0);
+  const score = Math.max(0, Math.min(100, 100 - penalty));
+
+  return {
+    score,
+    totalIssues: issues.length,
+    critical: counts.critical,
+    serious: counts.serious,
+    moderate: counts.moderate,
+    minor: counts.minor
+  };
+};
+
+const runAxe = async (html: string): Promise<AccessibilityIssue[]> => {
+  const dom = new JSDOM(html, { runScripts: "outside-only" });
+
+  // Inject axe runtime into jsdom for server-side scanning.
+  dom.window.eval(axeCore.source);
+
+  const axe = (dom.window as unknown as { axe: typeof axeCore }).axe;
+  const result = await axe.run(dom.window.document, {
+    runOnly: {
+      type: "tag",
+      values: ["wcag2a", "wcag2aa", "best-practice"]
+    }
+  });
+
+  return mapAxeViolations(result.violations as unknown as AxeViolation[]);
+};
+
+export const analyzeAccessibility = async (html: string): Promise<AccessibilityAnalysisResult> => {
+  const axeIssues = await runAxe(html);
+  const ariaIssues = validateAria(html);
+  const keyboard = checkKeyboardNavigation(html);
+  const announcements = simulateScreenReaderOutput(html);
+
+  const issues = [...axeIssues, ...ariaIssues, ...keyboard.issues]
+    .sort((a, b) => severityWeight[b.severity] - severityWeight[a.severity])
+    .slice(0, 120);
+
+  return {
+    summary: summarize(issues),
+    issues,
+    announcements,
+    keyboardPath: keyboard.keyboardPath,
+    analyzedAt: new Date().toISOString()
+  };
+};

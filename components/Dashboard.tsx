@@ -1,0 +1,191 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
+import toast, { Toaster } from "react-hot-toast";
+import { Activity, Gauge, RefreshCw, Sparkles, Zap } from "lucide-react";
+import { AccessibilityReport } from "@/components/AccessibilityReport";
+import { ScreenReaderSimulator } from "@/components/ScreenReaderSimulator";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { AccessibilityAnalysisResult } from "@/lib/types";
+
+const starterTemplate = `<main>
+  <h1>Account Settings</h1>
+  <button aria-label="Open profile menu"></button>
+  <img src="/avatar.png">
+  <div role="switch">Notifications</div>
+  <a href="#">Learn more</a>
+</main>`;
+
+const sampleGood = `<a href="#main-content" class="skip-link">Skip to main content</a>
+<header>
+  <nav aria-label="Primary">
+    <a href="/dashboard">Dashboard</a>
+    <a href="/projects">Projects</a>
+  </nav>
+</header>
+<main id="main-content">
+  <h1>Design system audit</h1>
+  <button aria-label="Create accessibility report">Create report</button>
+</main>`;
+
+interface DashboardProps {
+  orderId?: string;
+}
+
+export const Dashboard = ({ orderId }: DashboardProps) => {
+  const [html, setHtml] = useState(starterTemplate);
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [result, setResult] = useState<AccessibilityAnalysisResult | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [liveMode, setLiveMode] = useState(true);
+
+  const canAnalyze = useMemo(() => html.trim().length > 0, [html]);
+
+  const runAnalysis = useCallback(async () => {
+    if (!canAnalyze) return;
+
+    setAnalyzing(true);
+    const requestStarted = performance.now();
+
+    try {
+      const response = await fetch("/api/analyze", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ html, sourceUrl })
+      });
+
+      if (response.status === 402) {
+        toast.error("Your paid access cookie is missing or expired. Please re-activate your license.");
+        return;
+      }
+
+      if (!response.ok) {
+        throw new Error(`Analyzer returned ${response.status}.`);
+      }
+
+      const payload = (await response.json()) as AccessibilityAnalysisResult;
+      setResult(payload);
+
+      const elapsedMs = Math.round(performance.now() - requestStarted);
+      toast.success(`Analysis completed in ${elapsedMs}ms`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Analysis failed.";
+      toast.error(message);
+    } finally {
+      setAnalyzing(false);
+    }
+  }, [canAnalyze, html, sourceUrl]);
+
+  useEffect(() => {
+    if (!liveMode || !canAnalyze) return;
+
+    const timeout = window.setTimeout(() => {
+      void runAnalysis();
+    }, 700);
+
+    return () => window.clearTimeout(timeout);
+  }, [html, sourceUrl, liveMode, runAnalysis, canAnalyze]);
+
+  return (
+    <div className="space-y-6">
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          style: {
+            background: "#111826",
+            color: "#dbeafe",
+            border: "1px solid #243248"
+          }
+        }}
+      />
+
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-2xl">
+                <Gauge className="h-6 w-6 text-cyan-300" />
+                Real-Time Accessibility Testing
+              </CardTitle>
+              <CardDescription>
+                Run WCAG checks, simulate screen reader announcements, and inspect keyboard traversal before code review.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="success">Plan: Pro $12/mo</Badge>
+              {orderId ? <Badge variant="muted">Order: {orderId}</Badge> : null}
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <label className="space-y-2">
+            <span className="text-sm font-medium text-slate-200">Component URL (optional)</span>
+            <Input
+              value={sourceUrl}
+              onChange={(event) => setSourceUrl(event.target.value)}
+              placeholder="https://staging.yourapp.com/account/settings"
+              aria-label="Component URL"
+            />
+          </label>
+
+          <label className="space-y-2">
+            <span className="text-sm font-medium text-slate-200">HTML or rendered markup</span>
+            <Textarea
+              value={html}
+              onChange={(event) => setHtml(event.target.value)}
+              placeholder="Paste HTML generated by your component or Storybook snapshot"
+              aria-label="HTML input"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={() => void runAnalysis()} disabled={analyzing || !canAnalyze}>
+              {analyzing ? <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> : <Activity className="mr-2 h-4 w-4" />}
+              Analyze now
+            </Button>
+            <Button
+              variant={liveMode ? "secondary" : "outline"}
+              onClick={() => setLiveMode((current) => !current)}
+              aria-pressed={liveMode}
+            >
+              <Zap className="mr-2 h-4 w-4" />
+              {liveMode ? "Live mode enabled" : "Enable live mode"}
+            </Button>
+            <Button variant="ghost" onClick={() => setHtml(sampleGood)}>
+              <Sparkles className="mr-2 h-4 w-4" />
+              Load accessible sample
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {result ? (
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2 }}
+          className="space-y-6"
+        >
+          <AccessibilityReport result={result} />
+          <ScreenReaderSimulator result={result} />
+        </motion.div>
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Run your first scan</CardTitle>
+            <CardDescription>
+              Paste markup from your React component and the engine will return prioritized fixes with simulated announcements.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      )}
+    </div>
+  );
+};

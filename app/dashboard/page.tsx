@@ -1,22 +1,43 @@
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { DashboardClient } from "@/components/dashboard-client";
+import Link from "next/link";
+import { Lock } from "lucide-react";
+import { Dashboard } from "@/components/Dashboard";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { getAccessFromCookies } from "@/lib/paywall-store";
 
 export default async function DashboardPage() {
-  const cookieStore = await cookies();
-  const hasAccess = cookieStore.get("adc_access")?.value === "granted";
+  const access = await getAccessFromCookies();
 
-  if (!hasAccess) {
-    redirect("/pricing?locked=1");
+  if (!access.hasAccess) {
+    return (
+      <main className="mx-auto max-w-2xl">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-2xl">
+              <Lock className="h-5 w-5 text-amber-300" />
+              Dashboard locked
+            </CardTitle>
+            <CardDescription>
+              The analyzer is available to paid accounts. Complete checkout to unlock the full feature set.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm text-slate-300">
+            <p>
+              Your browser does not have a valid access cookie yet. After payment, return here automatically or activate from
+              the success page with your order id.
+            </p>
+            <Button asChild>
+              <Link href="/pricing">Go to pricing</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </main>
+    );
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-10">
-      <h1 className="text-3xl font-bold">Accessibility analyzer dashboard</h1>
-      <p className="mt-2 text-[#9da7b3]">
-        Paste rendered HTML from your feature branch to simulate screen reader output and identify keyboard + ARIA regressions.
-      </p>
-      <DashboardClient />
+    <main>
+      <Dashboard orderId={access.orderId} />
     </main>
   );
 }
