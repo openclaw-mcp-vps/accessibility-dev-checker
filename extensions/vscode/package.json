@@ -1,45 +1,51 @@
 {
   "name": "accessibility-dev-checker",
   "displayName": "Accessibility Dev Checker",
-  "description": "Real-time accessibility testing with screen reader simulation.",
-  "version": "0.1.0",
+  "description": "Real-time accessibility testing with screen reader simulation and keyboard path validation.",
+  "version": "1.0.0",
   "publisher": "accessibility-dev-checker",
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.90.0"
   },
-  "categories": ["Other", "Linters"],
+  "categories": ["Linters", "Other"],
   "activationEvents": [
-    "onCommand:accessibilityDevChecker.analyzeCurrentFile",
-    "onLanguage:html",
-    "onLanguage:javascriptreact",
-    "onLanguage:typescriptreact"
+    "onStartupFinished",
+    "onCommand:accessibilityDevChecker.runNow"
   ],
   "main": "./extension.js",
   "contributes": {
     "commands": [
       {
-        "command": "accessibilityDevChecker.analyzeCurrentFile",
-        "title": "Accessibility Dev Checker: Analyze Current File"
+        "command": "accessibilityDevChecker.runNow",
+        "title": "Accessibility Dev Checker: Analyze Active File"
+      },
+      {
+        "command": "accessibilityDevChecker.connect",
+        "title": "Accessibility Dev Checker: Connect WebSocket"
       }
     ],
     "configuration": {
-      "type": "object",
       "title": "Accessibility Dev Checker",
       "properties": {
-        "accessibilityDevChecker.apiBaseUrl": {
+        "accessibilityDevChecker.serverUrl": {
           "type": "string",
-          "default": "http://localhost:3000",
-          "description": "Base URL for the accessibility-dev-checker API"
+          "default": "ws://localhost:3000/api/websocket",
+          "description": "WebSocket endpoint for live analysis."
         },
-        "accessibilityDevChecker.liveAnalyzeOnSave": {
-          "type": "boolean",
-          "default": true,
-          "description": "Run analysis automatically when supported files are saved"
+        "accessibilityDevChecker.accessToken": {
+          "type": "string",
+          "default": "",
+          "description": "Access token generated from the dashboard."
+        },
+        "accessibilityDevChecker.maxDiagnostics": {
+          "type": "number",
+          "default": 20,
+          "description": "Maximum number of diagnostics to surface per file."
         }
       }
     }
   },
   "dependencies": {
-    "ws": "^8.18.3"
+    "ws": "^8.18.0"
   }
 }

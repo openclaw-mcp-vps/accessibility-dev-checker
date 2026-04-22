@@ -1,0 +1,21 @@
+<svg width="1200" height="630" viewBox="0 0 1200 630" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="g1" x1="120" y1="80" x2="1040" y2="560" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1B2738"/>
+      <stop offset="1" stop-color="#0D1117"/>
+    </linearGradient>
+    <linearGradient id="g2" x1="230" y1="220" x2="880" y2="380" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#93C5FD"/>
+      <stop offset="1" stop-color="#2F81F7"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#g1)"/>
+  <rect x="90" y="90" width="1020" height="450" rx="28" fill="#151B24" stroke="#263041" stroke-width="2"/>
+  <circle cx="170" cy="150" r="8" fill="#EF4444"/>
+  <circle cx="198" cy="150" r="8" fill="#F59E0B"/>
+  <circle cx="226" cy="150" r="8" fill="#22C55E"/>
+  <text x="140" y="250" fill="#E6EDF3" font-family="'Space Grotesk', sans-serif" font-weight="700" font-size="64">Accessibility Dev Checker</text>
+  <text x="140" y="320" fill="#9BA7B4" font-family="'IBM Plex Mono', monospace" font-size="30">Real-time screen reader and keyboard simulation</text>
+  <rect x="140" y="370" width="560" height="82" rx="14" fill="#0D1117" stroke="#2F81F7"/>
+  <text x="170" y="423" fill="url(#g2)" font-family="'IBM Plex Mono', monospace" font-weight="600" font-size="34">Violations detected: 3 critical</text>
+</svg>

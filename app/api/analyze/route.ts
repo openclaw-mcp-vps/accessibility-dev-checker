@@ -1,50 +1,46 @@
 import { NextRequest, NextResponse } from "next/server";
 import { analyzeAccessibility } from "@/lib/accessibility-engine";
-import { getAccessFromCookies } from "@/lib/paywall-store";
+import { ACCESS_COOKIE_NAME, hasPaidAccess } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
-interface AnalyzePayload {
-  html?: string;
-  sourceUrl?: string;
+interface AnalyzeBody {
+  markup?: unknown;
+  source?: unknown;
 }
 
-export async function POST(request: NextRequest) {
-  const access = await getAccessFromCookies();
-  if (!access.hasAccess) {
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  const cookieToken = request.cookies.get(ACCESS_COOKIE_NAME)?.value ?? null;
+  const hasAccess = hasPaidAccess(request.headers, cookieToken);
+
+  if (!hasAccess) {
     return NextResponse.json(
       {
-        error: "Paid access required. Complete checkout to run analysis."
+        error: "Payment required. Purchase access to run analysis."
       },
       { status: 402 }
     );
   }
 
-  let payload: AnalyzePayload;
-
+  let body: AnalyzeBody;
   try {
-    payload = (await request.json()) as AnalyzePayload;
+    body = (await request.json()) as AnalyzeBody;
   } catch {
-    return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+    return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
-  const html = payload.html?.trim();
-  if (!html) {
-    return NextResponse.json({ error: "Field `html` is required." }, { status: 400 });
-  }
+  const markup = typeof body.markup === "string" ? body.markup : "";
+  const source = typeof body.source === "string" ? body.source : "api";
 
-  if (html.length > 300_000) {
-    return NextResponse.json({ error: "HTML payload exceeds 300KB limit." }, { status: 413 });
+  if (!markup.trim()) {
+    return NextResponse.json({ error: "Request must include non-empty markup." }, { status: 400 });
   }
 
   try {
-    const result = await analyzeAccessibility(html);
-
-    return NextResponse.json({
-      ...result,
-      sourceUrl: payload.sourceUrl ?? null
-    });
-  } catch {
-    return NextResponse.json({ error: "Analyzer failed to process this payload." }, { status: 500 });
+    const report = await analyzeAccessibility({ markup, source });
+    return NextResponse.json(report);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Analysis engine failed.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

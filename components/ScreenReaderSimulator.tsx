@@ -1,65 +1,79 @@
-import { Headphones, Keyboard, Volume2 } from "lucide-react";
-import { AccessibilityAnalysisResult } from "@/lib/types";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+"use client";
 
-interface ScreenReaderSimulatorProps {
-  result: AccessibilityAnalysisResult;
-}
+import type { ScreenReaderResult } from "@/lib/accessibility-types";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from "@/components/ui/card";
 
-export const ScreenReaderSimulator = ({ result }: ScreenReaderSimulatorProps) => {
+export function ScreenReaderSimulator({
+  result
+}: {
+  result: ScreenReaderResult;
+}): React.ReactElement {
   return (
-    <section className="grid gap-4 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Headphones className="h-5 w-5 text-cyan-300" />
-            Simulated Screen Reader Output
-          </CardTitle>
-          <CardDescription>
-            Approximate announcement order for landmarks and interactive controls.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ol className="space-y-2">
-            {result.announcements.slice(0, 20).map((line) => (
-              <li key={line.id} className="rounded-md border border-slate-800 bg-[#0d1626] p-3">
-                <p className="flex items-start gap-2 text-sm text-slate-100">
-                  <Volume2 className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" />
-                  {line.text}
-                </p>
-                <p className="mt-1 text-xs text-slate-400">{line.reason}</p>
-              </li>
-            ))}
-          </ol>
-        </CardContent>
-      </Card>
+    <Card className="h-full">
+      <CardHeader>
+        <CardTitle>Screen Reader Simulator</CardTitle>
+        <CardDescription>
+          Simulated announcements and keyboard focus order for this DOM snapshot.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div>
+          <h4 className="mb-2 text-sm font-semibold uppercase tracking-wide text-[#9ba7b4]">
+            Announced Output
+          </h4>
+          <div className="rounded-lg border border-[#2d394c] bg-[#111925] p-3">
+            {result.transcript.length === 0 ? (
+              <p className="text-sm text-[#9ba7b4]">No actionable announcements were found.</p>
+            ) : (
+              <div className="space-y-2 text-sm text-[#dce7f5]">
+                {result.transcript.slice(0, 20).map((line, index) => (
+                  <p className="font-mono-ui" key={`${line}-${index}`}>
+                    {line}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Keyboard className="h-5 w-5 text-cyan-300" />
-            Keyboard Navigation Path
-          </CardTitle>
-          <CardDescription>
-            Expected Tab order for discovered focusable controls in your current markup.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {result.keyboardPath.length === 0 ? (
-            <p className="text-sm text-slate-400">No keyboard steps found yet. Add interactive controls to map focus flow.</p>
-          ) : (
-            <ol className="space-y-2">
-              {result.keyboardPath.slice(0, 20).map((step) => (
-                <li key={step.id} className="rounded-md border border-slate-800 bg-[#0d1626] p-3 text-sm text-slate-200">
-                  <span className="text-cyan-300">{step.key}</span>: {step.from}
-                  {" -> "}
-                  {step.to}
-                </li>
-              ))}
-            </ol>
-          )}
-        </CardContent>
-      </Card>
-    </section>
+        <div>
+          <h4 className="mb-2 text-sm font-semibold uppercase tracking-wide text-[#9ba7b4]">
+            Keyboard Tab Sequence
+          </h4>
+          <div className="rounded-lg border border-[#2d394c] bg-[#111925] p-3">
+            {result.focusOrder.length === 0 ? (
+              <p className="text-sm text-[#9ba7b4]">No focusable controls detected.</p>
+            ) : (
+              <div className="space-y-1 text-sm text-[#dce7f5]">
+                {result.focusOrder.slice(0, 20).map((item, index) => (
+                  <p className="font-mono-ui" key={`${item}-${index}`}>
+                    {item}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div>
+          <h4 className="mb-2 text-sm font-semibold uppercase tracking-wide text-[#9ba7b4]">
+            Landmarks
+          </h4>
+          <div className="rounded-lg border border-[#2d394c] bg-[#111925] p-3">
+            {result.landmarks.length === 0 ? (
+              <p className="text-sm text-[#9ba7b4]">No landmark roles found.</p>
+            ) : (
+              <p className="text-sm text-[#dce7f5]">{result.landmarks.join(" • ")}</p>
+            )}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
-};
+}
